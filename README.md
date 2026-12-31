@@ -1,12 +1,12 @@
 # The Reading Room
-An iPhone-first, local-first personal book catalogue. Version 0.2.2.
+An iPhone-first, local-first personal book catalogue. Version 0.2.3.
 
 ## Install
 Open the GitHub Pages site in Safari on iPhone and use Share → Add to Home Screen. Use the installed icon for the actual catalogue. Safari and the installed app can have separate local storage. Local data from a preview or another origin is not automatically transferred.
 
 ## Private backup
 The public app repo contains only code. Book data lives locally or in a separate private repository named `the-reading-room-data`. Keep GitHub Pages disabled on that data repository. Create it with a README, generate an expiring fine-grained access token limited to that repository with Contents read/write, and enter it **only in the installed app** under More → Connect GitHub. The token remains in session memory; reconnect after closing the session. No token or private library data is committed to the public repo.
-Test with Sample library first. Connect & check, then Back up now. Confirm the successful read-back, then review and restore the remote backup. On a new install, restore existing backups before writing; the app refuses to overwrite a different remote SHA or a public repository. Use a separate JSON export in Files/iCloud Drive too. Local-only and unsynced offline changes can be lost if the app is deleted. Sample and personal libraries have separate snapshots.
+Connect & check, then Back up now. Confirm the successful read-back, then review and restore the remote backup. On a new install, restore existing backups before writing; the app refuses to overwrite a different remote SHA or a public repository. Use a separate JSON export in Files/iCloud Drive too. Local-only and unsynced offline changes can be lost if the app is deleted. The two active libraries have separate snapshots.
 
 ## Features
 Persistent catalogue, ISBN lookup using Open Library (manual fallback), reading status, favourites, shelves, search, batch editing, reading queue, wishlist, recoverable deletion, CSV import/export and checksummed JSON backup and restore. Live camera scanning is planned. No real GitHub account token is included in source or tests.
@@ -16,3 +16,6 @@ Run `node --test tests/core.test.cjs`.
 
 ## Version 0.2.2
 More → Library mode includes a separate Niece’s library. All three library modes keep independent catalogue records, reading status, queue, wishlist, deleted books, and recovery files. Existing personal/sample backups retain their original paths. The niece’s backup uses `reading-room-niece-backup.json` in the same private data repository. Switch to the intended library before connecting and importing. The app never sends a personal catalogue into the niece’s backup. Add → Paste book titles supports one title per line, with optional author after a vertical bar.
+
+## Version 0.2.3
+The sample library is no longer available in the app; existing sample data and backup files are retained. More → Libraries → Rename libraries lets you choose two private names. Names are persisted locally and in each library’s next verified private backup; previous backup formats, filenames and catalogue IDs remain compatible.

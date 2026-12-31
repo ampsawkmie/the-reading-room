@@ -20,6 +20,8 @@ function deleted(list,active=[]){if(!Array.isArray(list)||list.length>MAX_RECORD
 const MODES=Object.freeze(["demo","library","niece"]);
 function modeValue(m){if(!MODES.includes(m))throw Error("Unknown library type.");return m;}
 function libraryLabel(m){return ({demo:"Sample library",library:"My library",niece:"Niece’s library"})[modeValue(m)];}
+const ACTIVE_MODES=Object.freeze(["library","niece"]);
+function normalizeLabel(value){return typeof value==="string"?value.trim().replace(/\s+/g," ").slice(0,32):"";}
 function backupFilename(m){return ({demo:"reading-room-demo-backup.json",library:"reading-room-backup.json",niece:"reading-room-niece-backup.json"})[modeValue(m)];}
 function newMeta(){return {revision:0,remote:null,lastExport:null};}
 function validateCatalogueState(s){
@@ -30,7 +32,7 @@ function validateCatalogueState(s){
  const present=["records","deleted","meta"].map(k=>Object.prototype.hasOwnProperty.call(s[k],"niece"));
  if(!present.some(Boolean)){if(s.mode==="niece")throw Error("Niece’s catalogue is missing.");s.records.niece=[];s.deleted.niece=[];s.meta.niece=newMeta();}
  else if(!present.every(Boolean))throw Error("Niece’s catalogue is incomplete. Restore a portable backup rather than resetting.");
- for(const m of MODES){s.records[m]=records(s.records[m]);s.deleted[m]=deleted(s.deleted[m],s.records[m]);s.meta[m]=Object.assign(newMeta(),s.meta[m]);if(!(m in s.recovery))s.recovery[m]=null;}
+ for(const m of MODES){s.records[m]=records(s.records[m]);s.deleted[m]=deleted(s.deleted[m],s.records[m]);s.meta[m]=Object.assign(newMeta(),s.meta[m]);if("label" in s.meta[m])s.meta[m].label=normalizeLabel(s.meta[m].label);if(!(m in s.recovery))s.recovery[m]=null;}
  return s;
 }
 function importTitleList(text,existing,uuid,wishlist=false){
@@ -46,14 +48,14 @@ function importTitleList(text,existing,uuid,wishlist=false){
  }
  return {added,skipped,untitled};
 }
-function stateSlice(mode,books,trash,revision=0){const b=records(books),d=deleted(trash,b);return {format:FORMAT,schema:SCHEMA,mode:modeValue(mode),revision:Math.max(0,Math.trunc(Number(revision)||0)),books:b,deleted:d};}
+function stateSlice(mode,books,trash,revision=0,label){const b=records(books),d=deleted(trash,b);const p={format:FORMAT,schema:SCHEMA,mode:modeValue(mode),revision:Math.max(0,Math.trunc(Number(revision)||0)),books:b,deleted:d};if(typeof label==="string")p.label=normalizeLabel(label);return p;}
 const encoder=new TextEncoder();
 async function sha256(text){const digest=await crypto.subtle.digest("SHA-256",encoder.encode(text));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}
-async function buildBackup(mode,books,trash,revision=0){const payload=stateSlice(mode,books,trash,revision);const checksum=await sha256(JSON.stringify(payload));return {format:FORMAT,schema:SCHEMA,createdAt:new Date().toISOString(),checksum,payload};}
+async function buildBackup(mode,books,trash,revision=0,label){const payload=stateSlice(mode,books,trash,revision,label);const checksum=await sha256(JSON.stringify(payload));return {format:FORMAT,schema:SCHEMA,createdAt:new Date().toISOString(),checksum,payload};}
 async function validateBackup(text){if(typeof text!=="string"||encoder.encode(text).length>MAX_BYTES)throw Error("Backup is too large or unreadable.");let raw;try{raw=JSON.parse(text);}catch{throw Error("Not a valid JSON backup.");}
  if(raw.format!==FORMAT||raw.schema!==SCHEMA||raw.payload?.format!==FORMAT||raw.payload?.schema!==SCHEMA)throw Error("This is not a supported Reading Room backup.");
  if(!/^[a-f0-9]{64}$/.test(raw.checksum)||await sha256(JSON.stringify(raw.payload))!==raw.checksum)throw Error("Backup checksum does not match. Choose an intact file.");
- const p=stateSlice(raw.payload.mode,raw.payload.books,raw.payload.deleted,raw.payload.revision);return {createdAt:trim(raw.createdAt,80),checksum:raw.checksum,payload:p};
+ const p=stateSlice(raw.payload.mode,raw.payload.books,raw.payload.deleted,raw.payload.revision,raw.payload.label);return {createdAt:trim(raw.createdAt,80),checksum:raw.checksum,payload:p};
 }
 function duplicate(list,b,except){const key=isbnKey(b.isbn);const t=fold(b.title),a=fold(b.author);return list.find(v=>v.id!==except&&(key&&isbnKey(v.isbn)===key||t&&t===fold(v.title)&&a===fold(v.author)));}
 function csvParse(text){text=String(text).replace(/^\uFEFF/,"");if(encoder.encode(text).length>MAX_BYTES)throw Error("CSV file is too large.");let rows=[],r=[],field="",quoted=false,closed=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}else field+=c;continue;}if(closed&&c!==","&&c!=="\r"&&c!=="\n"&&!/\s/.test(c))throw Error("Malformed CSV near row "+(rows.length+1)+".");if(c==='"'&&!field&&!closed){quoted=true;}else if(c===","){r.push(field);field="";closed=false;}else if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;r.push(field);if(r.some(v=>v!==""))rows.push(r);r=[];field="";closed=false;}else if(!closed)field+=c;if(rows.length>MAX_RECORDS+1)throw Error("CSV has too many rows.");}if(quoted)throw Error("Unclosed quotation in CSV.");r.push(field);if(r.some(v=>v!==""))rows.push(r);return rows;}
@@ -74,5 +76,5 @@ function githubClient({repository,token,fetcher=fetch}){
  const r=await request(urlFor(mode),{method:"PUT",body:JSON.stringify(body)});if(!r.ok)throw Error(r.status===409||r.status===422?"REMOTE_CONFLICT: GitHub changed or rejected the backup. Reconnect and review.":"GitHub did not confirm the backup.");const result=await r.json();const confirmed=await read(mode);if(!confirmed||confirmed.backup.checksum!==backup.checksum||confirmed.sha!==result.content?.sha)throw Error("Backup write returned, but read-back verification failed. Review and reconnect.");return confirmed;};
  return {check,read,save};
 }
-return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MODES,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
+return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MODES,ACTIVE_MODES,normalizeLabel,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
 });
