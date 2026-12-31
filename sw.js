@@ -1,0 +1,5 @@
+"use strict";
+const CACHE="reading-room-shell-v2.0.1",ASSETS=["./","./index.html","./style.css","./core.js","./storage.js","./app.js","./phase2.js","./manifest.webmanifest","./icon.svg","./icon-180.png","./icon-192.png","./icon-512.png"];
+self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
+self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("reading-room-shell-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(r.method!=="GET"||u.origin!==self.location.origin)return;const scope=new URL(self.registration.scope);if(!u.pathname.startsWith(scope.pathname))return;if(r.mode==="navigate"){e.respondWith(fetch(r).catch(async()=>await caches.match("./index.html")||Response.error()));return;}const local=ASSETS.some(a=>new URL(a,self.registration.scope).pathname===u.pathname);if(local)e.respondWith(caches.match(r).then(hit=>hit||fetch(r)));});
