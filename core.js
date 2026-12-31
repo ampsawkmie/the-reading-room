@@ -17,7 +17,35 @@ function book(b,strict=false){
 }
 function records(list,strict=true){if(!Array.isArray(list)||list.length>MAX_RECORDS)throw Error("Backup has too many records or invalid record list.");const ids=new Set();return list.map(v=>{let b=book(v,strict);if(ids.has(b.id))throw Error("Duplicate record identifier in backup.");ids.add(b.id);return b;});}
 function deleted(list,active=[]){if(!Array.isArray(list)||list.length>MAX_RECORDS)throw Error("Invalid deleted records.");const ids=new Set(active.map(b=>b.id));return list.map(v=>{let b=book(v.book,true);if(ids.has(b.id))throw Error("Duplicate identifier in deleted records.");ids.add(b.id);return {book:b,deletedAt:Number.isFinite(v.deletedAt)?v.deletedAt:0};});}
-function modeValue(m){if(m!=="demo"&&m!=="library")throw Error("Unknown library type.");return m;}
+const MODES=Object.freeze(["demo","library","niece"]);
+function modeValue(m){if(!MODES.includes(m))throw Error("Unknown library type.");return m;}
+function libraryLabel(m){return ({demo:"Sample library",library:"My library",niece:"Niece’s library"})[modeValue(m)];}
+function backupFilename(m){return ({demo:"reading-room-demo-backup.json",library:"reading-room-backup.json",niece:"reading-room-niece-backup.json"})[modeValue(m)];}
+function newMeta(){return {revision:0,remote:null,lastExport:null};}
+function validateCatalogueState(s){
+ if(!s||s.schema!==2||!MODES.includes(s.mode)||!Number.isInteger(s.generation)||s.generation<1)throw Error("Local catalogue has an unsupported format. Restore a portable backup rather than resetting.");
+ if(!s.records||!s.deleted||!s.meta)throw Error("Local catalogue is incomplete. Restore a portable backup rather than resetting.");
+ s.recovery=s.recovery||{demo:null,library:null};
+ // Add only the missing third catalogue, preserving the two existing catalogues and revisions.
+ const present=["records","deleted","meta"].map(k=>Object.prototype.hasOwnProperty.call(s[k],"niece"));
+ if(!present.some(Boolean)){if(s.mode==="niece")throw Error("Niece’s catalogue is missing.");s.records.niece=[];s.deleted.niece=[];s.meta.niece=newMeta();}
+ else if(!present.every(Boolean))throw Error("Niece’s catalogue is incomplete. Restore a portable backup rather than resetting.");
+ for(const m of MODES){s.records[m]=records(s.records[m]);s.deleted[m]=deleted(s.deleted[m],s.records[m]);s.meta[m]=Object.assign(newMeta(),s.meta[m]);if(!(m in s.recovery))s.recovery[m]=null;}
+ return s;
+}
+function importTitleList(text,existing,uuid,wishlist=false){
+ text=String(text);if(new TextEncoder().encode(text).length>MAX_BYTES)throw Error("Book list is too large.");
+ const lines=text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);if(lines.length+existing.length>MAX_RECORDS)throw Error("Too many records.");
+ if(!lines.length)throw Error("Enter at least one book title.");
+ const added=[],combined=existing.slice();let skipped=0,untitled=0;
+ for(const line of lines){const raw=line.replace(/^[-•]\s+/,"");const split=raw.includes("|")?raw.split("|"):raw.split("\t");const title=trim(split.shift(),240),author=trim(split.join(split.length>1?" | ":""),240);
+  if(!title){untitled++;continue;}
+  const b=book({id:uuid(),title,author,wishlist,added:Date.now(),color:combined.length%9});
+  if(duplicate(combined,b)||combined.some(v=>fold(v.title)===fold(b.title)&&(!v.author||!b.author))){skipped++;continue;}
+  combined.push(b);added.push(b);
+ }
+ return {added,skipped,untitled};
+}
 function stateSlice(mode,books,trash,revision=0){const b=records(books),d=deleted(trash,b);return {format:FORMAT,schema:SCHEMA,mode:modeValue(mode),revision:Math.max(0,Math.trunc(Number(revision)||0)),books:b,deleted:d};}
 const encoder=new TextEncoder();
 async function sha256(text){const digest=await crypto.subtle.digest("SHA-256",encoder.encode(text));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}
@@ -40,11 +68,11 @@ function githubClient({repository,token,fetcher=fetch}){
  const base="https://api.github.com/repos/"+repository,headers={Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"Content-Type":"application/json"};
  const request=async(url,opts={})=>{let response;try{response=await fetcher(url,{cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",...opts,headers:{...headers,...opts.headers}});}catch{throw Error("GitHub cannot be reached. Your local data is still available.");}if(response.status===401)throw Error("GitHub token is invalid or expired. Reconnect.");if(response.status===403)throw Error("GitHub denied access or rate limited the request. Check repository permissions.");return response;};
  const check=async()=>{let r=await request(base);if(!r.ok)throw Error("Repository unavailable; check its name and token access.");let p=await r.json();if(p.full_name?.toLowerCase()!==repository.toLowerCase()||p.private!==true||p.visibility!=="private"||p.has_pages!==false||p.archived===true)throw Error("Backup is blocked: repository must be private, not archived, and must not have GitHub Pages enabled.");return p;};
- const urlFor=m=>base+"/contents/"+(modeValue(m)==="demo"?"reading-room-demo-backup.json":"reading-room-backup.json");
+ const urlFor=m=>base+"/contents/"+backupFilename(m);
  const read=async mode=>{await check();const url=urlFor(mode),r=await request(url);if(r.status===404)return null;if(!r.ok)throw Error("GitHub backup could not be read.");const d=await r.json();if(!/^[0-9a-f]{40}$/.test(d.sha)||d.type!=="file")throw Error("Remote backup is not a valid file.");if(d.size>MAX_BYTES)throw Error("Remote backup exceeds supported size.");let text;if(d.encoding==="base64"&&d.content)text=decode64(d.content);else{const raw=await request(url,{headers:{Accept:"application/vnd.github.raw+json"}});if(!raw.ok)throw Error("Remote backup download failed.");text=await raw.text();}const backup=await validateBackup(text);if(backup.payload.mode!==mode)throw Error("Remote backup belongs to another mode.");return {sha:d.sha,backup};};
  const save=async(mode,backup,expectedSha)=>{await check();const current=await read(mode);if(current?.sha!==expectedSha && !(current===null&&expectedSha===null))throw Error("REMOTE_CONFLICT: Another backup version exists. Restore or reconcile it before writing.");if(backup.payload.mode!==mode)throw Error("Wrong backup type.");const content=encode64(JSON.stringify(backup,null,2));if(content.length>MAX_BYTES*1.4)throw Error("Backup too large.");const body={message:"Reading Room: versioned "+mode+" backup",content};if(current)body.sha=current.sha;
  const r=await request(urlFor(mode),{method:"PUT",body:JSON.stringify(body)});if(!r.ok)throw Error(r.status===409||r.status===422?"REMOTE_CONFLICT: GitHub changed or rejected the backup. Reconnect and review.":"GitHub did not confirm the backup.");const result=await r.json();const confirmed=await read(mode);if(!confirmed||confirmed.backup.checksum!==backup.checksum||confirmed.sha!==result.content?.sha)throw Error("Backup write returned, but read-back verification failed. Review and reconnect.");return confirmed;};
  return {check,read,save};
 }
-return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
+return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MODES,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
 });

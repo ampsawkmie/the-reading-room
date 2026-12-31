@@ -1,5 +1,5 @@
 # The Reading Room
-An iPhone-first, local-first personal book catalogue. Version 0.2.1.
+An iPhone-first, local-first personal book catalogue. Version 0.2.2.
 
 ## Install
 Open the GitHub Pages site in Safari on iPhone and use Share → Add to Home Screen. Use the installed icon for the actual catalogue. Safari and the installed app can have separate local storage. Local data from a preview or another origin is not automatically transferred.
@@ -13,3 +13,6 @@ Persistent catalogue, ISBN lookup using Open Library (manual fallback), reading 
 
 ## Tests
 Run `node --test tests/core.test.cjs`.
+
+## Version 0.2.2
+More → Library mode includes a separate Niece’s library. All three library modes keep independent catalogue records, reading status, queue, wishlist, deleted books, and recovery files. Existing personal/sample backups retain their original paths. The niece’s backup uses `reading-room-niece-backup.json` in the same private data repository. Switch to the intended library before connecting and importing. The app never sends a personal catalogue into the niece’s backup. Add → Paste book titles supports one title per line, with optional author after a vertical bar.
