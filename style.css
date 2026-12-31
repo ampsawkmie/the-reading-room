@@ -101,8 +101,8 @@ dialog{border-radius:22px;box-shadow:0 24px 80px #26263735;border-color:var(--li
 .catalogue-title{min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:9px}
 .catalogue-title h1{font-family:var(--sans);font-weight:730;letter-spacing:-.045em;line-height:1.15;font-size:clamp(1.8rem,3.2vw,2.6rem);margin:0;color:var(--ink)}
 .catalogue-count{font-size:.78rem;color:var(--muted);white-space:nowrap;font-weight:550}
-.modern-view{border:0;background:color-mix(in srgb,var(--sheet) 82%,var(--app-grad-a));padding:3px;border-radius:12px;box-shadow:0 2px 7px var(--shadow-tint);display:flex;max-width:90px;flex:none}
-.modern-view button{width:38px;min-width:38px;min-height:40px;border:0;border-radius:9px;background:none;color:var(--muted);display:grid;place-items:center}
+.modern-view{border:0;background:color-mix(in srgb,var(--sheet) 82%,var(--app-grad-a));padding:3px;border-radius:12px;box-shadow:0 2px 7px var(--shadow-tint);display:inline-flex;width:max-content;max-width:none;flex:0 0 auto;align-items:center;gap:2px}
+.modern-view button{flex:0 0 auto;width:38px;min-width:38px;min-height:40px;border:0;border-radius:9px;background:none;color:var(--muted);display:grid;place-items:center}
 .modern-view button[aria-pressed="true"]{background:linear-gradient(140deg,var(--accent-grad-a),var(--accent-grad-b));color:white}
 .modern-view button svg{width:19px;height:19px}
 .catalogue-toolbar{display:flex;align-items:stretch;gap:8px;margin:0 0 20px;min-width:0}
