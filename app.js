@@ -7,6 +7,7 @@ home:'<path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"/>',
 library:'<path d="M3 4h5v16H3zM10 4h5v16h-5zM17 5l4-1 3 15-4 1z"/>',
 add:'<path d="M12 5v14M5 12h14"/>',
 queue:'<path d="M5 4h14v17l-7-4-7 4z"/>',
+filters:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="3" fill="currentColor" stroke="none"/>',
 more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
 search:'<circle cx="10.7" cy="10.7" r="6.2"/><path d="m16 16 4 4"/>',
 grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -60,7 +61,7 @@ const headings=(title,eyebrow,lead,action="")=>'<div class="heading-row"><div><p
 const sectionHead=(title,sub="",action="")=>'<div class="section-head"><div><h2>'+x(title)+'</h2>'+(sub?'<p>'+x(sub)+'</p>':"")+'</div>'+action+'</div>';
 function nav(){const items=[["home","Home"],["library","Library"],["add","Add"],["queue","Read Next"],["more","More"]];for(const el of [$("#nav"),$("#mobileNav")])el.innerHTML=items.map(([id,label])=>'<button class="nav-btn '+(id==="add"?"add-nav":"")+'" data-action="'+(id==="add"?"add":"navigate")+'" data-page="'+id+'" '+(id===page?'aria-current="page"':"")+'>'+icon(id)+'<span>'+label+'</span></button>').join("");}
 function go(p,opts={}){if(!ready)return;if(!["home","library","queue","more"].includes(p))p="home";if(p!=="library"){selectMode=false;selected.clear();}page=p;if(p==="library"&&opts.reset!==false){filter=opts.filter||"all";query=opts.query||"";subject="all";locationFilter="all";missingCovers=false;}if(p==="queue"&&opts.tab)queueTab=opts.tab;history.replaceState(null,"","#"+p);render();main.scrollTop=0;window.scrollTo(0,0);if(opts.focus)$("#catalogSearch")?.focus();}
-function render(){updateModeUi();nav();$("#crumb").textContent={home:displayLabel(mode),library:"Catalogue",queue:"Reading List",more:"Settings"}[page];if(page==="home")home();if(page==="library")library();if(page==="queue")queue();if(page==="more")more();}
+function render(){updateModeUi();document.documentElement?.setAttribute("data-page",page);nav();$("#crumb").textContent={home:displayLabel(mode),library:"Catalogue",queue:"Reading List",more:"Settings"}[page];if(page==="home")home();if(page==="library")library();if(page==="queue")queue();if(page==="more")more();}
 function home(){
  const all=owned(),read=all.filter(b=>b.status==="finished"),partly=all.filter(b=>b.status==="partly"),unread=all.filter(b=>b.status==="unread"),next=all.filter(b=>b.queued);
  const pool=[...unread,...all.filter(b=>!b.status),...read];const current=pool.length?pool[featured%pool.length]:null;
@@ -74,29 +75,44 @@ function home(){
  +(read.length?'<section class="section">'+sectionHead("Rediscover","Finished books worth revisiting",'<button class="text-action" data-action="filter-go" data-status="finished">View all finished</button>')+'<div class="cover-grid compact">'+read.filter(b=>!current||b.id!==current.id).slice(0,5).map(card).join("")+'</div></section>':"");
 }
 
+const catalogueStatuses=[["all","All books"],["unread","Unread"],["partly","Partly read"],["finished","Finished"],["favourite","Favourites"],["none","Unclassified"]];
+const catalogueSorts=[["title","Title A–Z"],["author","Author A–Z"],["added","Recently added"]];
+const catalogueValues=key=>[...new Set(owned().map(b=>b[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const catalogueStatusLabel=()=>catalogueStatuses.find(a=>a[0]===filter)?.[1]||"All books";
+function catalogueActiveFilters(){const tags=[];if(filter!=="all")tags.push(["status",catalogueStatusLabel()]);if(subject!=="all")tags.push(["subject",subject]);if(locationFilter!=="all")tags.push(["shelf",locationFilter]);if(missingCovers)tags.push(["covers","Missing covers"]);if(sort!=="title")tags.push(["sort",catalogueSorts.find(a=>a[0]===sort)?.[1]||"Sort"]);return tags;}
+function clearCatalogueFilters(clearSearch=false){filter=subject=locationFilter="all";missingCovers=false;sort="title";if(clearSearch)query="";}
 function library(){
- const all=owned();const subjects=[...new Set(all.map(b=>b.subject).filter(Boolean))].sort();const locations=[...new Set(all.map(b=>b.location).filter(Boolean))].sort();
- main.innerHTML=headings("Library",displayLabel(mode),"Find a book by author, title, subject or physical shelf.",btn(icon("add")+" Add books","add","primary"))
- +'<div class="cover-tools">'+btn(icon("camera")+" Find book covers","cover-batch")+'<button class="pill" data-action="cover-filter" aria-pressed="'+missingCovers+'">Missing covers ('+all.filter(b=>!b.cover).length+')</button></div>'
- +'<div class="controls"><label class="search-box">'+icon("search")+'<input class="input" id="catalogSearch" aria-label="Search catalogue" placeholder="Search titles, authors, ISBN…" value="'+x(query)+'"></label><select class="select" id="sort" aria-label="Sort books"><option value="title">Title A–Z</option><option value="author">Author A–Z</option><option value="added">Recently added</option></select><div class="view-toggle" aria-label="Book view"><button data-action="layout" data-layout="grid" aria-label="Cover grid" aria-pressed="'+(layout==="grid")+'">'+icon("grid")+'</button><button data-action="layout" data-layout="list" aria-label="Compact list" aria-pressed="'+(layout==="list")+'">'+icon("list")+'</button></div></div>'
- +'<div class="controls"><select class="select" id="subject" aria-label="Filter by subject"><option value="all">All subjects</option>'+subjects.map(s=>'<option value="'+x(s)+'">'+x(s)+'</option>').join("")+'</select><select class="select" id="shelf" aria-label="Filter by shelf"><option value="all">All locations</option>'+locations.map(s=>'<option value="'+x(s)+'">'+x(s)+'</option>').join("")+'</select></div>'
- +'<div class="filter-bar">'+[["all","All books"],["unread","Unread"],["partly","Partly read"],["finished","Finished"],["favourite","Favourites"],["none","Unclassified"]].map(([id,label])=>'<button class="pill" data-action="filter" data-status="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join("")+'<button class="text-action" data-action="clear-filters">Clear</button><button class="text-action" data-action="select-mode">'+(selectMode?"Cancel selection":"Select books")+'</button></div><div id="bulkBar"></div><div id="catalogResults"></div>';
- $("#sort").value=sort;$("#subject").value=subject;$("#shelf").value=locationFilter;
+ const all=owned(),tags=catalogueActiveFilters();
+ main.innerHTML='<div class="catalogue-shell"><header class="catalogue-head"><div class="catalogue-title"><h1>Library</h1><span id="catalogueCount" class="catalogue-count" aria-live="polite">'+all.length+' '+(all.length===1?"book":"books")+'</span></div><div class="view-toggle modern-view" aria-label="Book view"><button data-action="layout" data-layout="grid" aria-label="Cover grid" aria-pressed="'+(layout==="grid")+'">'+icon("grid")+'</button><button data-action="layout" data-layout="list" aria-label="Compact list" aria-pressed="'+(layout==="list")+'">'+icon("list")+'</button></div></header>'
+ +'<div class="catalogue-toolbar"><label class="search-box catalogue-search">'+icon("search")+'<input class="input" id="catalogSearch" aria-label="Search catalogue" placeholder="Search books" value="'+x(query)+'"></label><button class="catalogue-control '+(tags.length?"has-filters":"")+'" data-action="catalogue-filters" aria-label="Filters'+(tags.length?" ("+tags.length+" active)":"")+'">'+icon("filters")+'<span>Filters</span>'+(tags.length?'<span class="filter-count">'+tags.length+'</span>':'')+'</button><button class="catalogue-control catalogue-more" data-action="catalogue-menu" aria-label="Library options">'+icon("more")+'</button></div>'
+ +(tags.length?'<div class="active-filters" aria-label="Active filters">'+tags.map(([key,label])=>'<button class="active-filter" data-action="remove-filter" data-key="'+key+'" aria-label="Remove '+x(label)+' filter">'+x(label)+icon("close")+'</button>').join("")+'<button class="clear-active" data-action="clear-filters">Clear all</button></div>':"")
+ +'<div id="bulkBar"></div><div id="catalogResults"></div></div>';
  $("#catalogSearch").addEventListener("input",e=>{query=e.target.value;renderResults();});
- $("#sort").addEventListener("change",e=>{sort=e.target.value;renderResults();});
- $("#subject").addEventListener("change",e=>{subject=e.target.value;renderResults();});
- $("#shelf").addEventListener("change",e=>{locationFilter=e.target.value;renderResults();});
  renderResults();
+}
+function catalogueOptions(){
+ const n=owned().filter(b=>!b.cover).length;
+ const option=(action,ico,title,desc)=>'<button class="catalogue-menu-item" data-action="'+action+'">'+icon(ico)+'<span><strong>'+x(title)+'</strong><small>'+x(desc)+'</small></span><span class="menu-chevron">›</span></button>';
+ openDialog(closeButton+'<h2 id="dialog-title">Library options</h2><div class="catalogue-menu-list">'+option("add","add","Add books","Grow your collection")+option("catalogue-select","check",selectMode?"Cancel selection":"Select books","Edit several books together")+option("cover-batch","camera","Find book covers",n?n+" books without covers":"All books have cover links")+option("catalogue-menu-missing","grid",missingCovers?"Show all covers":"Missing covers ("+n+")","Review books without cover images")+'</div>',"sheet");
+}
+function openCatalogueFilters(){
+ const statusFields=catalogueStatuses.map(([id,label])=>'<label class="filter-option"><input type="radio" name="status" value="'+id+'" '+(filter===id?"checked":"")+'><span>'+label+'</span></label>').join("");
+ const opts=(values,selected,label)=>'<option value="all" '+(selected==="all"?"selected":"")+'>'+label+'</option>'+values.map(s=>'<option value="'+x(s)+'" '+(s===selected?"selected":"")+'>'+x(s)+'</option>').join("");
+ openDialog(closeButton+'<h2 id="dialog-title">Filters</h2><p class="sheet-subtitle">Narrow your shelves to what you need.</p><form id="catalogueFilterForm"><fieldset class="filter-fieldset"><legend>Reading status</legend><div class="filter-options">'+statusFields+'</div></fieldset><div class="filter-selects"><label>Subject<select class="select" name="subject">'+opts(catalogueValues("subject"),subject,"All subjects")+'</select></label><label>Location<select class="select" name="location">'+opts(catalogueValues("location"),locationFilter,"All locations")+'</select></label><label>Sort by<select class="select" name="sort">'+catalogueSorts.map(([id,label])=>'<option value="'+id+'" '+(sort===id?"selected":"")+'>'+label+'</option>').join("")+'</select></label></div><label class="filter-switch"><span><strong>Missing covers</strong><small>'+owned().filter(b=>!b.cover).length+' books without a saved cover</small></span><input type="checkbox" name="missing" '+(missingCovers?"checked":"")+'></label><div class="filter-footer"><button class="btn" type="button" id="resetFilterDraft">Reset</button><button class="btn primary" type="submit">Apply filters</button></div></form>',"sheet");
+ const form=$("#catalogueFilterForm");form.addEventListener("submit",e=>{e.preventDefault();let f=e.target.elements;filter=catalogueStatuses.some(a=>a[0]===f.status.value)?f.status.value:"all";subject=catalogueValues("subject").includes(f.subject.value)?f.subject.value:"all";locationFilter=catalogueValues("location").includes(f.location.value)?f.location.value:"all";sort=catalogueSorts.some(a=>a[0]===f.sort.value)?f.sort.value:"title";missingCovers=!!f.missing.checked;closeDialog();library();});
+ $("#resetFilterDraft").onclick=()=>{form.elements.status.value="all";form.elements.subject.value="all";form.elements.location.value="all";form.elements.sort.value="title";form.elements.missing.checked=false;};
 }
 function renderResults(){const terms=query.toLowerCase().trim().split(/\s+/).filter(Boolean);const matched=owned().filter(b=>(!missingCovers||!b.cover)&&(filter==="all"||filter==="favourite"&&b.favourite||filter==="none"&&!b.status||b.status===filter)&&(subject==="all"||b.subject===subject)&&(locationFilter==="all"||b.location===locationFilter)&&terms.every(t=>[b.title,b.author,b.subject,b.location,b.isbn].join(" ").toLowerCase().includes(t)));
  matched.sort((a,b)=>sort==="added"?b.added-a.added:String(a[sort]||"").localeCompare(String(b[sort]||"")));
- $("#catalogResults").innerHTML='<p class="result-line" aria-live="polite">'+matched.length+' '+(matched.length===1?"book":"books")+'</p>'+(matched.length?'<div class="'+(layout==="grid"?"cover-grid":"catalog-list")+'">'+matched.map(b=>selectMode?'<div class="selectable '+(selected.has(b.id)?"chosen":"")+'"><label class="choose-book"><input type="checkbox" data-select-id="'+x(b.id)+'" '+(selected.has(b.id)?"checked":"")+' aria-label="Select '+x(b.title)+'"></label>'+(layout==="grid"?card(b):row(b))+'</div>':(layout==="grid"?card(b):row(b))).join("")+'</div>':empty("No matching books","Try a different search or clear your filters."));if(selectMode)renderBulkBar(matched);else if($("#bulkBar"))$("#bulkBar").innerHTML="";}
+ const count=matched.length+" "+(matched.length===1?"book":"books");$("#catalogueCount").textContent=count;
+ $("#catalogResults").innerHTML='<p class="visually-hidden result-line" aria-live="polite">'+count+'</p>'+(matched.length?'<div class="'+(layout==="grid"?"cover-grid modern-shelves":"catalog-list modern-list")+'">'+matched.map(b=>selectMode?'<div class="selectable '+(selected.has(b.id)?"chosen":"")+'"><label class="choose-book"><input type="checkbox" data-select-id="'+x(b.id)+'" '+(selected.has(b.id)?"checked":"")+' aria-label="Select '+x(b.title)+'"></label>'+(layout==="grid"?card(b):row(b))+'</div>':(layout==="grid"?card(b):row(b))).join("")+'</div>':empty("No matching books","Try another search or adjust your filters."));if(selectMode)renderBulkBar(matched);else if($("#bulkBar"))$("#bulkBar").innerHTML="";}
+
 function queue(){let list=queueTab==="wishlist"?books.filter(b=>b.wishlist):owned().filter(b=>b.queued);if(queueTab==="queue")list.sort((a,b)=>(a.queueOrder??a.added)-(b.queueOrder??b.added));main.innerHTML=headings("Read next",displayLabel(mode),"Choose a next book when you feel ready. No dates, targets or obligations.",btn(icon("add")+" Add to wishlist","add-wishlist","primary"))
  +'<div class="tabset" role="tablist"><button role="tab" class="tab" data-action="queue-tab" data-tab="queue" aria-selected="'+(queueTab==="queue")+'">Reading queue</button><button role="tab" class="tab" data-action="queue-tab" data-tab="wishlist" aria-selected="'+(queueTab==="wishlist")+'">Wishlist</button></div>'
  +(list.length?'<div class="catalog-list">'+list.map((b,i)=>'<div class="queue-item">'+row(b)+(queueTab==="wishlist"?btn("Now owned","own","",'data-id="'+x(b.id)+'"'):'<button class="icon-btn" data-action="queue-up" data-id="'+x(b.id)+'" aria-label="Move '+x(b.title)+' up" '+(!i?'disabled':'')+'>'+icon("arrowUp")+'</button>')+'<button class="icon-btn" data-action="'+(queueTab==="wishlist"?"remove-wishlist":"toggle-queue")+'" data-id="'+x(b.id)+'" aria-label="Remove '+x(b.title)+'">'+icon("close")+'</button></div>').join("")+'</div>':empty(queueTab==="wishlist"?"Your wishlist is empty":"Nothing queued","Select books whenever you come across something worth reading."))
  +(queueTab==="wishlist"?'<p class="fine-print">Wishlist books stay separate from your owned collection.</p>':"");}
 function more(){renderSettings();}
-function openDialog(html){dialogBody.innerHTML=html; if(!dialog.open)dialog.showModal();dialog.scrollTop=0;}
+function openDialog(html,style=""){dialog.classList.toggle("sheet-dialog",style==="sheet");dialogBody.innerHTML=html; if(!dialog.open)dialog.showModal();dialog.scrollTop=0;}
 function closeDialog(){if(dialog.open)dialog.close();}
 const closeButton='<button class="icon-btn modal-close" data-action="close" aria-label="Close">'+icon("close")+'</button>';
 function detail(id){const b=record(id);if(!b)return;openDialog(closeButton+'<h2 id="dialog-title">Book details</h2><div class="detail-top">'+cover(b)+'<div class="detail-meta"><p class="eyebrow">'+x(b.subject||"Your library")+'</p><h2>'+x(b.title)+'</h2><p class="author-line">'+x(b.author||"Unknown author")+'</p><p>'+x(b.location||"No location assigned")+'</p><div class="detail-actions"><button class="btn '+(b.favourite?"active":"")+'" data-action="favourite" data-id="'+x(id)+'" aria-pressed="'+b.favourite+'">'+icon("star")+(b.favourite?" Favourited":" Favourite")+'</button>'+(!b.wishlist?btn(icon("queue")+(b.queued?" Queued":" Read next"),"toggle-queue","",'data-id="'+x(id)+'"'):btn("Move to Library","own","primary",'data-id="'+x(id)+'"'))+'</div></div></div>'
@@ -117,10 +133,15 @@ function action(e){const el=e.target.closest("[data-action]");if(!el)return;cons
  else if(a==="add")add();else if(a==="add-wishlist")add(true);
  else if(a==="close")closeDialog();else if(a==="detail")detail(id);
  else if(a==="filter-go")go("library",{filter:el.dataset.status});
+ else if(a==="catalogue-filters")openCatalogueFilters();
+ else if(a==="catalogue-menu")catalogueOptions();
+ else if(a==="catalogue-select"){closeDialog();handlePhase2Click("select-mode",el,b);}
+ else if(a==="catalogue-menu-missing"){closeDialog();missingCovers=!missingCovers;library();}
+ else if(a==="remove-filter"){const key=el.dataset.key;if(key==="status")filter="all";if(key==="subject")subject="all";if(key==="shelf")locationFilter="all";if(key==="covers")missingCovers=false;if(key==="sort")sort="title";library();}
  else if(a==="filter"){filter=el.dataset.status;library();}
  else if(a==="cover-filter"){missingCovers=!missingCovers;library();}
  else if(a==="layout"){layout=el.dataset.layout;library();}
- else if(a==="clear-filters"){filter=subject=locationFilter="all";query="";missingCovers=false;library();}
+ else if(a==="clear-filters"){clearCatalogueFilters(false);library();}
  else if(a==="shuffle"){featured++;home();}
  else if(a==="queue-tab"){queueTab=el.dataset.tab;queue();}
  else if(a==="sample-scan")simulate(wish);
