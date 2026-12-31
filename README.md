@@ -1,5 +1,5 @@
 # The Reading Room
-An iPhone-first, local-first personal book catalogue. Version 0.2.6.
+An iPhone-first, local-first personal book catalogue. Version 0.2.7.
 
 ## Install
 Open the GitHub Pages site in Safari on iPhone and use Share → Add to Home Screen. Use the installed icon for the actual catalogue. Safari and the installed app can have separate local storage. Local data from a preview or another origin is not automatically transferred.
@@ -28,3 +28,6 @@ Allows the Open Library image service’s official Internet Archive image redire
 
 ## Version 0.2.6
 Filter Missing covers to show only books without a cover. Search Google Books from a book detail, then paste a matching volume link to preview its cover without an account. Automatic Google Books searches require an optional user-supplied Books API key held only for the session. No key is in the public code or backup.
+
+## Version 0.2.7
+More → Update ISBNs & covers accepts a separate CSV containing Title, Author, ISBN, Cover and optional Note and Source columns. Matches only unique existing books. Fills blank ISBNs and missing covers; existing covers are opt-in replacements. Reading statuses, queues, favourites, notes and existing ISBNs are unchanged.

@@ -69,6 +69,37 @@ function csvParse(text){text=String(text).replace(/^\uFEFF/,"");if(encoder.encod
 const columns=["title","author","subject","location","isbn","edition","status","favourite","queued","wishlist"];
 function csvExport(list){const q=v=>{let s=String(v??"");if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return "\uFEFF"+columns.join(",")+"\r\n"+list.map(b=>columns.map(k=>q(b[k])).join(",")).join("\r\n");}
 function csvImport(text,existing,uuid){const rows=csvParse(text);if(!rows.length)throw Error("CSV is empty.");const normalizeHeader=s=>fold(s).replace(/[_-]/g," ");const heads=rows[0].map(normalizeHeader), aliases={title:["title","book","book title"],author:["author","authors"],subject:["subject","genre","category"],location:["location","shelf","shelf location"],isbn:["isbn","isbn13","isbn10"],edition:["edition","publisher"],status:["status","reading status"],favourite:["favourite","favorite"],queued:["queued","read next"],wishlist:["wishlist"]};const index=Object.fromEntries(Object.keys(aliases).map(k=>[k,heads.findIndex(v=>aliases[k].includes(v))]));if(index.title<0)throw Error("CSV needs a Title column.");const added=[],combined=existing.slice();let skipped=0,untitled=0;for(const row of rows.slice(1)){const v=k=>index[k]<0?"":String(row[index[k]]||"").trim();if(!v("title")){untitled++;continue;}const s=fold(v("status"));const status=s==="unread"?"unread":s==="finished"||s==="read"?"finished":["partly","partly read","half read","reading","in progress"].includes(s)?"partly":null;const yes=k=>["true","yes","1","y"].includes(fold(v(k)));const b=book({id:uuid(),title:v("title"),author:v("author"),subject:v("subject"),location:v("location"),isbn:v("isbn"),edition:v("edition"),status,favourite:yes("favourite"),queued:yes("queued"),wishlist:yes("wishlist"),added:Date.now(),color:combined.length%9});if(duplicate(combined,b)){skipped++;continue;}combined.push(b);added.push(b);}return {added,skipped,untitled};}
+// Deliberately never imports new books or touches reading status from a metadata update.
+function metadataImport(text,existing){
+ const rows=csvParse(text);if(rows.length<2)throw Error("Metadata update file has no rows.");
+ const heads=rows[0].map(v=>fold(v).replace(/[_-]/g," ")),col=k=>heads.indexOf(k),ti=col("title"),au=col("author");
+ if(ti<0||au<0)throw Error("Metadata update requires Title and Author columns.");
+ if(col("isbn")<0&&col("cover")<0)throw Error("Metadata update requires ISBN or Cover columns.");
+ const updates=[],seen=new Set();let unmatched=0,unchanged=0,conflicts=0;
+ for(const r of rows.slice(1)){const v=k=>col(k)<0?"":String(r[col(k)]||"").trim();const title=fold(r[ti]),author=fold(r[au]);if(!title){unmatched++;continue;}
+   const matches=existing.filter(b=>fold(b.title)===title&&fold(b.author)===author);
+   if(matches.length!==1||seen.has(matches[0].id)){unmatched++;continue;}
+   const b=matches[0];seen.add(b.id);const isbn=normalizeISBN(v("isbn")),cover=coverValue(v("cover"));
+   const fields={};let conflict="";
+   if(isbn&&isbnValid(isbn)&&isbnKey(isbn)!==isbnKey(b.isbn)){
+     if(b.isbn||existing.some(z=>z.id!==b.id&&isbnKey(z.isbn)===isbnKey(isbn))){conflict="Existing or duplicate ISBN kept";conflicts++;}
+     else fields.isbn=isbn;
+   }
+   if(cover&&cover!==b.cover)fields.cover=cover;
+   if(!Object.keys(fields).length){unchanged++;continue;}
+   updates.push({id:b.id,title:b.title,author:b.author,fields,existingCover:b.cover||"",note:trim(v("note"),500),source:trim(v("source"),1000),conflict});
+ }
+ return {updates,unmatched,unchanged,conflicts};
+}
+function applyMetadataUpdates(existing,preview,choices){
+ const byId=new Map(preview.updates.map(p=>[p.id,p])),result=existing.slice();let count=0,isbnCount=0,coverCount=0;
+ for(const choice of choices){const p=byId.get(choice.id),idx=result.findIndex(b=>b.id===choice.id);if(!p||idx<0)continue;const b=result[idx];if(fold(b.title)!==fold(p.title)||fold(b.author)!==fold(p.author))continue;const patch={};
+  if(choice.isbn&&!b.isbn&&p.fields.isbn&&isbnValid(p.fields.isbn)&&!result.some(z=>z.id!==b.id&&isbnKey(z.isbn)===isbnKey(p.fields.isbn))){patch.isbn=p.fields.isbn;isbnCount++;}
+  if(choice.cover&&p.fields.cover&&b.cover===p.existingCover&&coverValue(p.fields.cover)){patch.cover=p.fields.cover;coverCount++;}
+  if(Object.keys(patch).length){result[idx]={...b,...patch};count++;}
+ }
+ return {books:result,count,isbnCount,coverCount};
+}
 const encode64=str=>{const bytes=encoder.encode(str);let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(s);};
 const decode64=str=>new TextDecoder().decode(Uint8Array.from(atob(String(str).replace(/\s/g,"")),c=>c.charCodeAt(0)));
 function githubClient({repository,token,fetcher=fetch}){
@@ -83,5 +114,5 @@ function githubClient({repository,token,fetcher=fetch}){
  const r=await request(urlFor(mode),{method:"PUT",body:JSON.stringify(body)});if(!r.ok)throw Error(r.status===409||r.status===422?"REMOTE_CONFLICT: GitHub changed or rejected the backup. Reconnect and review.":"GitHub did not confirm the backup.");const result=await r.json();const confirmed=await read(mode);if(!confirmed||confirmed.backup.checksum!==backup.checksum||confirmed.sha!==result.content?.sha)throw Error("Backup write returned, but read-back verification failed. Review and reconnect.");return confirmed;};
  return {check,read,save};
 }
-return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MAX_COVER_LENGTH,coverValue,coverMatches,googleImage,googleBookCover,googleCoverMatches,MODES,ACTIVE_MODES,normalizeLabel,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
+return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MAX_COVER_LENGTH,coverValue,coverMatches,googleImage,googleBookCover,googleCoverMatches,MODES,ACTIVE_MODES,normalizeLabel,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,metadataImport,applyMetadataUpdates,githubClient,sha256,encode64,decode64};
 });
