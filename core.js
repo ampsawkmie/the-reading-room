@@ -28,7 +28,7 @@ const MODES=Object.freeze(["demo","library","niece"]);
 function modeValue(m){if(!MODES.includes(m))throw Error("Unknown library type.");return m;}
 function libraryLabel(m){return ({demo:"Sample library",library:"My library",niece:"Niece’s library"})[modeValue(m)];}
 const ACTIVE_MODES=Object.freeze(["library","niece"]);
-const THEMES=Object.freeze(["oxblood","indigo","forest"]);
+const THEMES=Object.freeze(["oxblood","indigo","forest","night"]);
 function themeValue(v){return THEMES.includes(v)?v:"";}
 function normalizeLabel(value){return typeof value==="string"?value.trim().replace(/\s+/g," ").slice(0,32):"";}
 function backupFilename(m){return ({demo:"reading-room-demo-backup.json",library:"reading-room-backup.json",niece:"reading-room-niece-backup.json"})[modeValue(m)];}
