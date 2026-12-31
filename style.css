@@ -24,3 +24,15 @@ dialog{position:fixed;border:1px solid var(--line);border-radius:12px;padding:0;
 
 /* Bulk title entry uses the same quiet paper treatment as manual book intake. */
 textarea.input{font:inherit;line-height:1.55;resize:vertical;min-height:180px}
+
+/* Original-cover matching and photo review */
+.real-cover[hidden]{display:none}
+.cover-review{display:grid;gap:10px;margin:12px 0;max-height:52vh;overflow:auto}
+.cover-match{display:grid;grid-template-columns:22px 54px minmax(0,1fr);align-items:center;gap:10px;padding:9px;border:1px solid var(--line);border-radius:7px}
+.cover-match img{width:54px;height:78px;object-fit:contain;background:#eee8dc}
+.cover-match small,.cover-choice small{display:block;font-size:.75rem;color:var(--muted)}
+.cover-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.cover-choice{padding:8px;border:1px solid var(--line);background:transparent;border-radius:8px;cursor:pointer;color:var(--ink)}
+.cover-choice img{width:100%;height:155px;object-fit:contain;background:#eee8dc}
+.cover-current{max-width:120px;margin:0 0 12px}
+.cover-tools{display:flex;justify-content:flex-end;margin:-12px 0 14px}.cover-tools .btn{font-size:.84rem;padding:7px 12px}

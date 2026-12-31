@@ -1,5 +1,5 @@
 # The Reading Room
-An iPhone-first, local-first personal book catalogue. Version 0.2.3.
+An iPhone-first, local-first personal book catalogue. Version 0.2.4.
 
 ## Install
 Open the GitHub Pages site in Safari on iPhone and use Share → Add to Home Screen. Use the installed icon for the actual catalogue. Safari and the installed app can have separate local storage. Local data from a preview or another origin is not automatically transferred.
@@ -19,3 +19,6 @@ More → Library mode includes a separate Niece’s library. All three library m
 
 ## Version 0.2.3
 The sample library is no longer available in the app; existing sample data and backup files are retained. More → Libraries → Rename libraries lets you choose two private names. Names are persisted locally and in each library’s next verified private backup; previous backup formats, filenames and catalogue IDs remain compatible.
+
+## Version 0.2.4
+Library → Find book covers reviews likely cover matches using Open Library. Only titles, authors and ISBNs needed for lookup are sent; skip or correct uncertain editions. Existing covers are untouched. A book’s details also let you select a cover by ISBN or attach a compressed photograph; photographs stay on the device and in its private backups.

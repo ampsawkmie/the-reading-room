@@ -1,18 +1,22 @@
 (function(root,factory){const api=factory();if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RRCore=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
 "use strict";
 const FORMAT="the-reading-room",SCHEMA=2,MAX_BYTES=10*1024*1024,MAX_RECORDS=25000;
+const MAX_COVER_LENGTH=48000;
 const trim=(v,m=250)=>typeof v==="string"?v.trim().slice(0,m):"";
 const statuses=new Set(["unread","partly","finished"]);
 const normalizeISBN=s=>String(s||"").replace(/[^0-9Xx]/g,"").toUpperCase();
 function isbnValid(s){s=normalizeISBN(s);if(/^\d{13}$/.test(s))return [...s].reduce((v,c,i)=>v+Number(c)*(i%2?3:1),0)%10===0;if(/^\d{9}[\dX]$/.test(s))return [...s].reduce((v,c,i)=>v+(c==="X"?10:Number(c))*(10-i),0)%11===0;return false;}
 function isbnKey(s){s=normalizeISBN(s);if(s.length===10&&isbnValid(s)){let n="978"+s.slice(0,9);return n+((10-[...n].reduce((a,c,i)=>a+Number(c)*(i%2?3:1),0)%10)%10);}return s;}
 const fold=s=>trim(s,500).normalize("NFKC").toLocaleLowerCase().replace(/\s+/g," ");
+function coverValue(v){if(typeof v!=="string")return "";if(v.length<=500&&/^https:\/\/covers\.openlibrary\.org\/b\/(isbn|id|olid)\/[\w-]+-[SML]\.jpg(?:\?default=false)?$/.test(v))return v;if(v.length<=MAX_COVER_LENGTH&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v))return v;return "";}
+function coverTitle(v){return fold(v).normalize("NFKD").replace(/\p{M}/gu,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();}
+function coverMatches(book,docs){const title=coverTitle(book.title),author=coverTitle(book.author),out=[];for(const d of Array.isArray(docs)?docs:[]){const id=Number(d.cover_i);if(!Number.isSafeInteger(id)||id<=0)continue;const t=coverTitle(d.title),authors=Array.isArray(d.author_name)?d.author_name:[],a=authors.map(coverTitle);if(!t||!title)continue;const titleMatch=t===title||t.startsWith(title+" ")||title.startsWith(t+" ");const authorMatch=!!author&&a.some(v=>v&&(" "+author+" ").includes(" "+v+" ")||v&&(" "+v+" ").includes(" "+author+" "));if(!titleMatch||author&&!authorMatch)continue;const url="https://covers.openlibrary.org/b/id/"+id+"-M.jpg?default=false";if(out.some(v=>v.url===url))continue;out.push({url,title:String(d.title||""),author:authors.join(", "),strong:t===title&&authorMatch});}return out.sort((a,b)=>Number(b.strong)-Number(a.strong)).slice(0,6);}
 function book(b,strict=false){
  if(!b||typeof b!=="object"||Array.isArray(b))throw Error("Invalid book record.");
  if(!trim(b.title,240))throw Error("A book has no title.");
  const id=trim(b.id,120);if(!id)throw Error("A book has no identifier.");
  if(strict&&b.status!=null&&!statuses.has(b.status))throw Error("Unsupported reading status.");
- const cover=trim(b.cover,500);const safeCover=/^https:\/\/covers\.openlibrary\.org\/b\/(isbn|id|olid)\/[\w-]+-[SML]\.jpg(?:\?default=false)?$/.test(cover)?cover:"";
+ const safeCover=coverValue(b.cover);
  return {id,title:trim(b.title,240),author:trim(b.author,240),subject:trim(b.subject,200),location:trim(b.location,200),isbn:trim(b.isbn,40),edition:trim(b.edition,200),status:statuses.has(b.status)?b.status:null,favourite:b.favourite===true,queued:b.queued===true&&b.wishlist!==true,wishlist:b.wishlist===true,color:Number.isInteger(b.color)&&b.color>=0?b.color%9:0,added:Number.isFinite(b.added)?b.added:0,queueOrder:Number.isFinite(b.queueOrder)?b.queueOrder:null,cover:safeCover};
 }
 function records(list,strict=true){if(!Array.isArray(list)||list.length>MAX_RECORDS)throw Error("Backup has too many records or invalid record list.");const ids=new Set();return list.map(v=>{let b=book(v,strict);if(ids.has(b.id))throw Error("Duplicate record identifier in backup.");ids.add(b.id);return b;});}
@@ -76,5 +80,5 @@ function githubClient({repository,token,fetcher=fetch}){
  const r=await request(urlFor(mode),{method:"PUT",body:JSON.stringify(body)});if(!r.ok)throw Error(r.status===409||r.status===422?"REMOTE_CONFLICT: GitHub changed or rejected the backup. Reconnect and review.":"GitHub did not confirm the backup.");const result=await r.json();const confirmed=await read(mode);if(!confirmed||confirmed.backup.checksum!==backup.checksum||confirmed.sha!==result.content?.sha)throw Error("Backup write returned, but read-back verification failed. Review and reconnect.");return confirmed;};
  return {check,read,save};
 }
-return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MODES,ACTIVE_MODES,normalizeLabel,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
+return {FORMAT,SCHEMA,MAX_BYTES,MAX_RECORDS,MAX_COVER_LENGTH,coverValue,coverMatches,MODES,ACTIVE_MODES,normalizeLabel,modeValue,libraryLabel,backupFilename,validateCatalogueState,importTitleList,normalizeISBN,isbnValid,isbnKey,book,records,deleted,stateSlice,buildBackup,validateBackup,duplicate,csvParse,csvExport,csvImport,githubClient,sha256,encode64,decode64};
 });
